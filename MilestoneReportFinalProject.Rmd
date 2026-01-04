@@ -1,0 +1,102 @@
+---
+title: "Initial Data exploration"
+author: "refreform"
+date: "`r Sys.Date()`"
+output: html_document
+---
+## Looking at data basics 
+Today we are looking at some datasets of English speech. Lets load in the files 
+and necessary packages.
+
+```{r setup, echo=FALSE}
+library(tm)
+library(R.utils)
+library(data.table)
+library(ggplot2)
+library(stringi)
+library(plotly)
+library(slam)
+set.seed(237237021)
+file1 <- "C:/Users/paluc/Documents/Data-Product-Class/Coursera-SwiftKey/en_US.twitter.txt"
+file2 <- "C:/Users/paluc/Documents/Data-Product-Class/Coursera-SwiftKey/en_US.news.txt"
+file3 <- "C:/Users/paluc/Documents/Data-Product-Class/Coursera-SwiftKey/en_US.blogs.txt"
+```
+
+## Data examination 
+Now, lets look at the data-sets and histograms of their lengths. latin1 encoding 
+was used as it resulted in the least issues when removing special characters,
+which is done in the later step of building the corpus.
+
+```{r data_exam, echo=TRUE}
+data1 <- readLines(file1, encoding = "latin1", warn = FALSE)
+max(nchar(data1))
+hist(nchar(data1))
+data2 <- readLines(file2, encoding = "latin1", warn = FALSE)
+max(nchar(data2))
+hist(nchar(data2),c(0,250,500,1000,1500,50000))
+data3 <- readLines(file3, encoding = "latin1", warn = FALSE)
+max(nchar(data3))
+hist(nchar(data3),c(0,250,500,1000,1500,50000))
+```
+
+## Building a Corpus 
+Twitter appears to be most consistent, while most others have a generally very 
+narrow set of lengths with only a few outliers (so small they're almost 
+impossible to see on the graph). Lets now look at the frequency of specific 
+words.
+
+```{r corpus, echo=TRUE}
+# Frequency
+sample_tweets <- sample(data1, 10000)
+sample_news <- sample(data2, 10000)
+sample_blogs <- sample(data3, 10000)
+samples<-c(sample_tweets,sample_news,sample_blogs)
+
+# Creating the corpus
+corp <- VCorpus(VectorSource(samples))
+corp <- tm_map(corp,content_transformer(tolower))
+corp <- tm_map(corp, removePunctuation)
+corp <- tm_map(
+  corp,
+  content_transformer(stri_trans_general),
+  "Any-Latin; Latin-ASCII"
+)
+corp <- tm_map(corp, stripWhitespace)
+corp <- tm_map(corp, removePunctuation)
+dtm <- DocumentTermMatrix(corp)
+freq <- sort(colSums(as.matrix(dtm)), decreasing = TRUE)
+head(freq, 20)
+```
+
+## Most Frequently Used Words 
+This shows us the most frequently used words,and includes all three datasets. 
+I would display a histogram, but it does not well reflect the number of words, 
+as the volume of words with only a few instances is so large it dwarfs all 
+others. All of the most common words are what you would expect, the, and, that,
+for etc. Let's see how pairs of words look.
+
+```{r tokens, echo=TRUE}
+#tokenization and trailing words 
+Tokenizer <- function(x) {
+  unlist(lapply(ngrams(words(x), 2), paste, collapse = "_"))
+}
+
+# creating table of tokens and their frequency 
+dtm_bigram <- DocumentTermMatrix(corp, 
+                                 control = list(tokenize = Tokenizer))
+bigram_freq <- slam::col_sums(dtm_bigram)
+head(sort(bigram_freq, decreasing = TRUE),20)
+head(sort(bigram_freq, decreasing = FALSE),20)
+```
+
+## Most Common Token Combonations 
+Here we can see the most and least common groups of words. The most common words
+appear again here, as one would expect. Numbers were left in, which seems to 
+have an outsize impact on lower incidence word combinations. I think this is 
+working as intended, as realistically users will type numbers and need a 
+recommendation of what to type next.
+
+During the rest of the project, but not in this document, I will evaluate which word combos are most common
+as well as the most generally applicable words (which words occur with the most
+different unique words). This can be used to generate suggestions when a unique
+entry, not seen within the data, is used by the user.
